@@ -6,19 +6,17 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        NavigationSplitView {
-            List(AppModel.Section.allCases, selection: $model.section) { section in
-                Label(section.title, systemImage: section.symbol)
-                    .badge(badge(for: section))
-                    .tag(section)
-            }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
-        } detail: {
+        HStack(spacing: 0) {
+            Sidebar()
+                .frame(width: 228)
+            Rectangle().fill(Theme.edge).frame(width: 1)
             VStack(spacing: 0) {
                 if !model.hasFullDiskAccess {
                     AccessBanner()
+                        .padding([.horizontal, .top], 20)
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 }
+                // Switching sections is instant: it happens many times a session.
                 switch model.section ?? .smartScan {
                 case .smartScan: SmartScanView()
                 case .junk: JunkView()
@@ -27,16 +25,20 @@ struct ContentView: View {
                 case .history: HistoryView()
                 }
             }
+            .padding(.top, 12)
             .animation(Motion.spring, value: model.hasFullDiskAccess)
             .overlay(alignment: .bottom) {
                 if let toast = model.toast {
                     ToastView(toast: toast) { model.dismissToast(toast) }
                         .id(toast.id)
-                        .padding(.bottom, 64)
+                        .padding(.bottom, 76)
                         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
         }
+        .foregroundStyle(Theme.text)
+        .tint(Theme.pink)
+        .background(ThemeBackground())
         .sheet(item: $model.pendingClean) { request in
             CleanPreviewSheet(request: request)
         }
@@ -48,48 +50,169 @@ struct ContentView: View {
             // arrives as a surface, centred like any modal.
             if model.isCleaning {
                 ZStack {
-                    Color.black.opacity(0.18)
+                    Color.black.opacity(0.35)
                         .transition(.opacity)
-                    VStack(spacing: 12) {
+                    VStack(spacing: 14) {
                         ProgressView().controlSize(.large)
                         Text("Cleaning…").font(.headline)
                     }
-                    .padding(.horizontal, 36)
-                    .padding(.vertical, 24)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .shadow(color: .black.opacity(0.2), radius: 24, y: 10)
+                    .padding(.horizontal, 40)
+                    .padding(.vertical, 28)
+                    .background(Theme.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.edgeStrong))
+                    .shadow(color: .black.opacity(0.4), radius: 30, y: 12)
                     .transition(.materialize(reduce: reduceMotion))
                 }
                 .ignoresSafeArea()
             }
         }
     }
+}
 
-    private func badge(for section: AppModel.Section) -> Text? {
+// MARK: - Sidebar
+
+/// The sidebar: the app's name, then the sections in two groups. The
+/// chosen section gets a soft lighter fill. ⌘1 to ⌘5 jump between them.
+struct Sidebar: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var preferences: Preferences
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Image(nsImage: NSImage(named: "AppIcon") ?? NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
+                Text("Scrub").font(.title3.weight(.semibold))
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 44)
+            .padding(.bottom, 22)
+
+            group("Clean", [.smartScan, .junk, .largeFiles])
+            Rectangle().fill(Theme.edge).frame(height: 1).padding(.vertical, 14)
+            group("Manage", [.uninstaller, .history])
+
+            Spacer()
+            diskFooter
+        }
+        .background(Color.black.opacity(0.18))
+    }
+
+    private func group(_ title: String, _ sections: [AppModel.Section]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Eyebrow(title).padding(.horizontal, 22).padding(.bottom, 8)
+            ForEach(sections) { section in
+                SidebarRow(section: section, badge: badge(for: section))
+                    .padding(.horizontal, 12)
+            }
+        }
+    }
+
+    private func badge(for section: AppModel.Section) -> String? {
         switch section {
-        case .junk: model.junk.flatMap { $0.isEmpty ? nil : Text($0.totalSize.formattedSize) }
-        case .largeFiles: model.largeFiles.flatMap { $0.isEmpty ? nil : Text($0.count.formatted()) }
+        case .junk: model.junk.flatMap { $0.isEmpty ? nil : $0.totalSize.formattedSize }
+        case .largeFiles:
+            model.largeFiles.flatMap { files in
+                let shown = files.filter { preferences.largeFileFilter.includes($0) }.count
+                return shown == 0 ? nil : shown.formatted()
+            }
         default: nil
         }
     }
+
+    /// How full the disk is, always in view.
+    @ViewBuilder
+    private var diskFooter: some View {
+        if let disk = model.disk, disk.total > 0 {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Eyebrow("Disk")
+                    Spacer()
+                    Text("\(disk.available.formattedSize) free")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                // A meter: the fill is used space, the track is a quiet step of the same colour.
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.track)
+                        Capsule().fill(Theme.accent)
+                            .frame(width: proxy.size.width * CGFloat(Double(disk.used) / Double(disk.total)))
+                    }
+                }
+                .frame(height: 6)
+                Text("\(disk.used.formattedSize) of \(disk.total.formattedSize) used")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 22)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Disk: \(disk.used.formattedSize) used, \(disk.available.formattedSize) free")
+        }
+    }
 }
+
+private struct SidebarRow: View {
+    @EnvironmentObject private var model: AppModel
+    let section: AppModel.Section
+    let badge: String?
+    @State private var hovering = false
+
+    private var isOn: Bool { (model.section ?? .smartScan) == section }
+
+    var body: some View {
+        Button { model.section = section } label: {
+            HStack(spacing: 11) {
+                Image(systemName: section.symbol)
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 20)
+                    .foregroundStyle(isOn ? Theme.accentInk : Theme.textSecondary)
+                Text(section.title)
+                    .foregroundStyle(isOn ? Theme.text : Theme.textSecondary)
+                Spacer()
+                if let badge {
+                    Text(badge)
+                        .font(.caption.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(isOn ? Theme.text : Theme.textTertiary)
+                }
+            }
+            .font(.system(size: 13.5, weight: isOn ? .semibold : .regular))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isOn ? Color.white.opacity(0.1) : hovering ? Color.white.opacity(0.04) : .clear))
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(isOn ? Theme.edge : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .keyboardShortcut(KeyEquivalent(Character("\((AppModel.Section.allCases.firstIndex(of: section) ?? 0) + 1)")), modifiers: .command)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityValue(badge ?? "")
+    }
+}
+
+// MARK: - Shared pieces
 
 /// Shown while Scrub works without Full Disk Access (reduced mode).
 struct AccessBanner: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "lock.shield")
-                .font(.title2)
-                .foregroundStyle(.orange)
-                .accessibilityHidden(true)
+        HStack(spacing: 14) {
+            IconSquare(symbol: "lock.shield", size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Scrub can only see some folders")
-                    .font(.headline)
-                Text("Without Full Disk Access, Scrub cannot read the Bin or some app folders. Everything else still works.")
+                Text("Scrub can only see some folders").font(.headline)
+                Text("Without Full Disk Access it cannot read the Bin or some app folders. Everything else still works.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             Button("Open Settings") { SystemAccess.openFullDiskAccessSettings() }
@@ -97,27 +220,33 @@ struct AccessBanner: View {
             Button("Check Again") { model.refreshAccess() }
                 .buttonStyle(.pressableQuiet)
         }
-        .padding(12)
-        .background(Color.orange.opacity(0.1))
+        .padding(14)
+        .background(Theme.warning.opacity(0.07), in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.warning.opacity(0.25)))
     }
 }
 
-/// Header shared by every module: a title, a line of explanation, and actions.
+/// Header shared by every section: a small label, a title, and actions.
 struct ModuleHeader<Actions: View>: View {
     let title: String
     let subtitle: String
     @ViewBuilder let actions: Actions
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.largeTitle.bold())
-                Text(subtitle).foregroundStyle(.secondary)
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .font(.system(size: 26, weight: .bold))
+                    .tracking(-0.4)
+                Text(subtitle)
+                    .foregroundStyle(Theme.textSecondary)
             }
             Spacer()
             actions
         }
-        .padding(20)
+        .padding(.horizontal, 24)
+        .padding(.top, 16)
+        .padding(.bottom, 18)
     }
 }
 
@@ -145,35 +274,59 @@ struct ScanButton: View {
     }
 }
 
-/// One file or folder with its tick box, size and path.
+/// One file or folder as a row panel. Ticked rows get an accent edge and a
+/// faint glow, so what will be removed stands out.
 struct ItemRow: View {
     @EnvironmentObject private var model: AppModel
     let item: CleanItem
     var detail: String?
+    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 10) {
+        let ticked = model.isSelected(item)
+        HStack(spacing: 12) {
             Toggle(isOn: model.binding(for: item)) { EmptyView() }
                 .labelsHidden()
                 .accessibilityLabel(Text("Remove \(item.name)"))
             Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
                 .resizable()
-                .frame(width: 20, height: 20)
+                .frame(width: 26, height: 26)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).lineLimit(1).truncationMode(.middle)
                 Text(detail ?? item.url.deletingLastPathComponent().path.abbreviatingHome)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textTertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            Spacer()
+            Spacer(minLength: 12)
             Text(item.size.formattedSize)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ticked ? Theme.text : Theme.textSecondary)
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        // Ticked rows carry a faint warm wash and edge. The bright accent
+        // edge and glow are for the one row under the pointer, so it never
+        // turns into a wall of glowing rows.
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(ticked ? Theme.pink.opacity(hovering ? 0.09 : 0.05) : hovering ? Theme.panelRaised : Theme.panel))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(
+                    hovering ? AnyShapeStyle(Theme.accent) : ticked ? AnyShapeStyle(Theme.pink.opacity(0.28)) : AnyShapeStyle(Theme.edge),
+                    lineWidth: hovering ? 1.2 : 1)
+        }
+        .shadow(color: hovering ? Theme.pink.opacity(0.22) : .clear, radius: 14)
+        .contentShape(Rectangle())
+        .onTapGesture { model.binding(for: item).wrappedValue.toggle() }
+        .onHover { hovering = $0 }
+        .animation(Motion.easeOut(0.15), value: ticked)
+        .animation(Motion.easeOut(0.12), value: hovering)
         .contextMenu {
+            Button(ticked ? "Untick" : "Tick") { model.binding(for: item).wrappedValue.toggle() }
             Button("Show in Finder") { SystemAccess.reveal(item.url) }
         }
         .accessibilityElement(children: .combine)
@@ -187,19 +340,27 @@ struct CleanBar: View {
     let action: () -> Void
 
     var body: some View {
-        HStack {
-            Text("\(items.count.formatted()) ticked · \(items.totalSize.formattedSize)")
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .rollingNumbers()
-                .animation(Motion.easeOut(0.2), value: items.totalSize)
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 1) {
+                Eyebrow("Ticked")
+                Text("\(items.count.counted("item")) · \(items.totalSize.formattedSize)")
+                    .font(.headline)
+                    .monospacedDigit()
+                    .rollingNumbers()
+                    .animation(Motion.easeOut(0.2), value: items.totalSize)
+            }
             Spacer()
             Button(buttonTitle, action: action)
                 .buttonStyle(.pressable)
+                .controlSize(.large)
                 .disabled(items.isEmpty)
         }
-        .padding(12)
-        .background(.bar)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(Theme.surface.opacity(0.75), in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.edgeStrong))
+        .shadow(color: .black.opacity(0.3), radius: 16, y: 6)
+        .padding([.horizontal, .bottom], 16)
     }
 }
 

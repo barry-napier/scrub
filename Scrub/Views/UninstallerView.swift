@@ -20,27 +20,35 @@ struct UninstallerView: View {
                 ScanButton(section: .uninstaller, hasResults: model.apps != nil) { model.scanApps() }
             }
             if model.apps != nil {
-                HSplitView {
-                    VStack(spacing: 0) {
-                        TextField("Search apps", text: $search)
-                            .textFieldStyle(.roundedBorder)
-                            .padding(8)
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(Theme.textTertiary)
+                            TextField("Search apps", text: $search)
+                                .textFieldStyle(.plain)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Theme.panel, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.edgeStrong))
                         Table(rows, selection: $chosen, sortOrder: $sortOrder) {
                             TableColumn("App", value: \.name) { app in
                                 HStack {
                                     Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
                                         .resizable().frame(width: 18, height: 18).accessibilityHidden(true)
-                                    Text(app.name).foregroundStyle(app.isApple ? .secondary : .primary)
+                                    Text(app.name).foregroundStyle(app.isApple ? Theme.textTertiary : Theme.text)
                                 }
                             }
                             TableColumn("Size", value: \.size) { Text($0.size.formattedSize).monospacedDigit() }
-                                .width(min: 70, ideal: 80)
+                                .width(min: 70, ideal: 80, max: 90)
                             TableColumn("Last Used", value: \.lastUsedOrNever) { app in
-                                Text(app.lastUsed.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "Unknown")
+                                Text(app.lastUsed.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "—")
+                                    .foregroundStyle(app.lastUsed == nil ? Theme.textTertiary : Theme.text)
                             }
-                            .width(min: 90, ideal: 100)
-                            TableColumn("Source", value: \.source.rawValue).width(min: 80, ideal: 90)
+                            .width(min: 90, ideal: 100, max: 110)
+
                         }
+                        .onGlass()
                     }
                     .frame(minWidth: 380)
                     Group {
@@ -50,8 +58,12 @@ struct UninstallerView: View {
                             EmptyState(symbol: "app.dashed", text: "Pick an app to see what removing it would free.")
                         }
                     }
-                    .frame(minWidth: 300)
+                    .frame(width: 340)
+                    .frame(maxHeight: .infinity)
+                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.edge))
                 }
+                .padding([.horizontal, .bottom], 24)
             } else if model.isScanning(.uninstaller) {
                 EmptyState(symbol: "magnifyingglass", text: "Listing your apps and their sizes…")
             } else {
@@ -73,21 +85,25 @@ struct AppDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
-                    .resizable().frame(width: 48, height: 48).accessibilityHidden(true)
-                VStack(alignment: .leading) {
-                    Text(app.name).font(.title2.bold())
+                    .resizable().frame(width: 56, height: 56)
+                    .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(app.name).font(.title2.bold()).lineLimit(2)
                     Text([app.version.map { "Version \($0)" }, app.bundleID].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Theme.textTertiary).lineLimit(1).truncationMode(.middle)
+                    Pill(text: app.source.rawValue, symbol: app.isApple ? "apple.logo" : nil,
+                         color: app.isApple ? Theme.textSecondary : Theme.accentInk)
                 }
             }
-            .padding(16)
+            .padding(18)
 
             if app.isApple {
                 Text("Apple apps are part of macOS, so Scrub does not remove them.")
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.horizontal, 18)
                 Spacer()
             } else if let leftovers {
                 listing(leftovers)
@@ -108,26 +124,34 @@ struct AppDetail: View {
 
     @ViewBuilder
     private func listing(_ leftovers: [CleanItem]) -> some View {
-        VStack(spacing: 0) {
-                List {
-                    Section("The app") {
-                        HStack {
-                            Text(app.url.path.abbreviatingHome).lineLimit(1).truncationMode(.middle)
-                            Spacer()
-                            Text(app.size.formattedSize).monospacedDigit().foregroundStyle(.secondary)
-                        }
-                    }
-                    Section(leftovers.isEmpty ? "No other files found" : "Files it left in your Library") {
-                        ForEach(leftovers) { item in
-                            ItemRow(item: item, detail: item.kind == .appLeftoverByName
-                                    ? "Name match only · " + item.url.deletingLastPathComponent().path.abbreviatingHome
-                                    : nil)
-                        }
+        let files = leftovers.filter(model.isSelected).totalSize
+        VStack(alignment: .leading, spacing: 0) {
+            // The split of what goes: the app, and the files it left behind.
+            VStack(alignment: .leading, spacing: 8) {
+                Eyebrow("What removing it frees")
+                SplitBar(parts: [(app.size, true), (files, false)])
+                HStack(spacing: 14) {
+                    LegendItem(swatch: .accent, name: "App", value: app.size.formattedSize)
+                    LegendItem(swatch: .muted, name: "Its files", value: files.formattedSize)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    Eyebrow(leftovers.isEmpty ? "No other files found" : "Files it left in your Library")
+                        .padding(.bottom, 4)
+                    ForEach(leftovers) { item in
+                        ItemRow(item: item, detail: item.kind == .appLeftoverByName
+                                ? "Name match only · " + item.url.deletingLastPathComponent().path.abbreviatingHome
+                                : nil)
                     }
                 }
-                CleanBar(items: toRemove, buttonTitle: "Uninstall…") {
-                    model.requestClean(toRemove, title: "Uninstall \(app.name)")
-                }
+                .padding(.horizontal, 14)
+            }
+            CleanBar(items: toRemove, buttonTitle: "Uninstall…") {
+                model.requestClean(toRemove, title: "Uninstall \(app.name)")
+            }
         }
     }
 }

@@ -25,10 +25,13 @@ struct SettingsView: View {
                 Text("Never touch these")
             } footer: {
                 Text("Scrub never shows or removes these files and folders, or anything in them.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background(ThemeBackground())
+        .tint(Theme.pink)
         .frame(width: 480, height: 340)
     }
 

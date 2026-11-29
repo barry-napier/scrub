@@ -1,10 +1,10 @@
 import ScrubCore
 import SwiftUI
 
-/// Junk, grouped by kind. Each group opens to show its items (F1.2, F2.1, F2.2).
+/// Junk, grouped by kind (F1.2, F2.1, F2.2). Chips along the top show one
+/// kind at a time; each group can be ticked or unticked as a whole.
 struct JunkView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var expanded: Set<ItemKind> = []
 
     private var groups: [(ItemKind, [CleanItem])] {
         let items = model.junk ?? []
@@ -14,6 +14,11 @@ struct JunkView: View {
         }
     }
 
+    private var shown: [(ItemKind, [CleanItem])] {
+        guard let filter = model.junkFilter else { return groups }
+        return groups.filter { $0.0 == filter }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ModuleHeader(title: "Junk", subtitle: "Files apps and macOS can do without. Every item shows its size and place.") {
@@ -21,34 +26,53 @@ struct JunkView: View {
             }
             if let junk = model.junk {
                 if junk.isEmpty {
-                    EmptyState(symbol: "checkmark.circle", text: "No junk found.")
+                    EmptyState(symbol: "checkmark.seal", text: "No junk found. Nice and tidy.")
                 } else {
-                    List {
-                        ForEach(groups, id: \.0) { kind, items in
-                            DisclosureGroup(isExpanded: Binding(
-                                get: { expanded.contains(kind) },
-                                set: { if $0 { expanded.insert(kind) } else { expanded.remove(kind) } })
-                            ) {
-                                ForEach(items) { ItemRow(item: $0) }
-                            } label: {
+                    chips
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 6, pinnedViews: []) {
+                            ForEach(shown, id: \.0) { kind, items in
                                 GroupHeader(kind: kind, items: items)
+                                    .padding(.top, 14)
+                                    .padding(.bottom, 4)
+                                ForEach(items) { ItemRow(item: $0) }
                             }
                         }
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 16)
+                    }
+                    CleanBar(items: model.selectedJunk, buttonTitle: "Clean…") {
+                        model.requestClean(model.selectedJunk, title: "Clean junk")
                     }
                 }
-                CleanBar(items: model.selectedJunk, buttonTitle: "Clean…") {
-                    model.requestClean(model.selectedJunk, title: "Clean junk")
-                }
             } else if model.isScanning(.junk) {
-                EmptyState(symbol: "magnifyingglass", text: "Looking for junk…")
+                EmptyState(symbol: "magnifyingglass", text: "Looking for junk…", busy: true)
             } else {
                 EmptyState(symbol: "trash", text: "Scan to find caches, logs, Xcode build files, old backups, the Bin and unfinished downloads.")
             }
         }
     }
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Chip(title: "All", detail: (model.junk ?? []).totalSize.formattedSize, isOn: model.junkFilter == nil) {
+                    model.junkFilter = nil
+                }
+                ForEach(groups, id: \.0) { kind, items in
+                    Chip(title: kind.title, detail: items.totalSize.formattedSize, symbol: kind.symbol,
+                         isOn: model.junkFilter == kind) {
+                        model.junkFilter = model.junkFilter == kind ? nil : kind
+                    }
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 4)
+        }
+    }
 }
 
-/// A group's tick box ticks or unticks everything in it.
+/// A group's label, what it is, and a tick box for the whole group.
 struct GroupHeader: View {
     @EnvironmentObject private var model: AppModel
     let kind: ItemKind
@@ -57,34 +81,42 @@ struct GroupHeader: View {
     private var tickedCount: Int { items.filter(model.isSelected).count }
 
     var body: some View {
-        HStack {
-            Toggle(isOn: Binding(
-                get: { tickedCount == items.count },
-                set: { model.setSelected(items, $0) })
-            ) { EmptyView() }
-                .labelsHidden()
-                .accessibilityLabel(Text("Remove all \(kind.title)"))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(kind.title).font(.headline)
-                Text(kind.explanation).font(.caption).foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Eyebrow(kind.title)
+                Text(kind.explanation).font(.caption).foregroundStyle(Theme.textTertiary)
             }
             Spacer()
-            Text("\(tickedCount) of \(items.count)").font(.caption).foregroundStyle(.secondary)
-            Text(items.totalSize.formattedSize).bold().monospacedDigit()
+            Text("\(tickedCount) of \(items.count) ticked · \(items.totalSize.formattedSize)")
+                .font(.caption)
+                .monospacedDigit()
+                .foregroundStyle(Theme.textSecondary)
+            Button(tickedCount == items.count ? "Untick All" : "Tick All") {
+                model.setSelected(items, tickedCount != items.count)
+            }
+            .buttonStyle(.pressableQuiet)
+            .controlSize(.small)
         }
-        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
     }
 }
 
 struct EmptyState: View {
     let symbol: String
     let text: String
+    var busy = false
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 40)).foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 420)
+        VStack(spacing: 14) {
+            ZStack {
+                Circle().fill(Theme.pink.opacity(0.14)).frame(width: 90).blur(radius: 24)
+                IconSquare(symbol: symbol, size: 56)
+            }
+            if busy { ProgressView().controlSize(.small) }
+            Text(text)
+                .foregroundStyle(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 420)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -1,13 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#38bdf8"/>
-      <stop offset="1" stop-color="#0369a1"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#3B2470"/>
+      <stop offset="1" stop-color="#150C2B"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#FFB36B"/>
+      <stop offset="1" stop-color="#FF4D8D"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.46" cy="0.48" r="0.45">
+      <stop offset="0" stop-color="#FF5C8A" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FF5C8A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.35"/>
+      <stop offset="0.4" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
-  <!-- A big four-point sparkle and two small ones: "clean". -->
-  <path d="M470 250 C490 420 540 470 710 490 C540 510 490 560 470 730 C450 560 400 510 230 490 C400 470 450 420 470 250 Z" fill="#ffffff"/>
-  <path d="M700 230 C708 300 728 320 798 328 C728 336 708 356 700 426 C692 356 672 336 602 328 C672 320 692 300 700 230 Z" fill="#ffffff" opacity="0.9"/>
-  <path d="M710 620 C716 668 730 682 778 688 C730 694 716 708 710 756 C704 708 690 694 642 688 C690 682 704 668 710 620 Z" fill="#ffffff" opacity="0.75"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)"/>
+  <rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="url(#rim)" stroke-width="4"/>
+  <path d="M470 250 C490 420 540 470 710 490 C540 510 490 560 470 730 C450 560 400 510 230 490 C400 470 450 420 470 250 Z" fill="url(#spark)"/>
+  <path d="M700 230 C708 300 728 320 798 328 C728 336 708 356 700 426 C692 356 672 336 602 328 C672 320 692 300 700 230 Z" fill="#FFC48A" opacity="0.95"/>
+  <path d="M710 620 C716 668 730 682 778 688 C730 694 716 708 710 756 C704 708 690 694 642 688 C690 682 704 668 710 620 Z" fill="#FF7FA6" opacity="0.85"/>
 </svg>

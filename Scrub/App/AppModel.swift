@@ -66,6 +66,9 @@ final class AppModel: ObservableObject {
     @Published var lastReport: CleanReport?
     @Published var history: [RemovalRecord] = []
     @Published var toast: Toast?
+    @Published var disk: DiskUsage?
+    /// Which kind of junk the Junk section shows; nil shows all.
+    @Published var junkFilter: ItemKind?
 
     private var tasks: [Section: Task<Void, Never>] = [:]
 
@@ -73,6 +76,51 @@ final class AppModel: ObservableObject {
         self.preferences = preferences
         log = RemovalLog(folder: HomeLayout.current.supportFolder)
         history = log.all()
+        refreshDisk()
+        #if DEBUG
+        // For screenshots: `-ScrubSection junk -ScrubAutoScan YES`. Scanning only reads.
+        if let name = UserDefaults.standard.string(forKey: "ScrubSection") { section = Section(rawValue: name) }
+        if UserDefaults.standard.bool(forKey: "ScrubAutoScan") { Task { smartScan() } }
+        // Made-up history, in memory only, to check the History chart.
+        if UserDefaults.standard.bool(forKey: "ScrubDemoHistory") {
+            let sizes: [Int64] = [0, 1_200_000_000, 450_000_000, 0, 2_800_000_000, 900_000_000, 300_000_000, 3_600_000_000]
+            history = sizes.enumerated().flatMap { week, size -> [RemovalRecord] in
+                guard size > 0, let date = Calendar.current.date(byAdding: .day, value: -7 * (7 - week), to: Date()) else { return [] }
+                return [RemovalRecord(batch: UUID(), date: date, path: "~/Library/Caches/demo-\(week)", size: size,
+                                      mode: week % 3 == 0 ? .permanent : .bin, binPath: nil)]
+            }.reversed()
+        }
+        #endif
+    }
+
+    struct DiskUsage: Equatable {
+        let total: Int64
+        let available: Int64
+        var used: Int64 { max(total - available, 0) }
+    }
+
+    /// Size and free space of the disk that holds the home folder.
+    func refreshDisk() {
+        let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
+        guard let values = try? layout.home.resourceValues(forKeys: keys),
+              let total = values.volumeTotalCapacity,
+              let available = values.volumeAvailableCapacityForImportantUsage else { return }
+        disk = DiskUsage(total: Int64(total), available: available)
+    }
+
+    /// Space freed per week, for the last `weeks` weeks, oldest first.
+    /// Cleans that were put back do not count.
+    func freedPerWeek(weeks: Int = 8) -> [(start: Date, value: Int64)] {
+        let calendar = Calendar.current
+        guard let thisWeek = calendar.dateInterval(of: .weekOfYear, for: Date())?.start else { return [] }
+        let starts = (0..<weeks).reversed().compactMap { calendar.date(byAdding: .weekOfYear, value: -$0, to: thisWeek) }
+        var totals = Dictionary(uniqueKeysWithValues: starts.map { ($0, Int64(0)) })
+        for record in history where !record.restored {
+            guard let start = calendar.dateInterval(of: .weekOfYear, for: record.date)?.start,
+                  totals[start] != nil else { continue }
+            totals[start, default: 0] += record.size
+        }
+        return starts.map { ($0, totals[$0] ?? 0) }
     }
 
     var guardian: SafetyGuard {
@@ -98,6 +146,7 @@ final class AppModel: ObservableObject {
     /// Smart Scan: junk and large files together (F1.1).
     func smartScan() {
         guard !isScanning(.smartScan) else { return }
+        refreshDisk()
         scanning.insert(.smartScan)
         scanJunk()
         scanLargeFiles()
@@ -213,6 +262,7 @@ final class AppModel: ObservableObject {
                 isCleaning = false
             }
             history = log.all()
+            refreshDisk()
             if report.skipped.isEmpty {
                 showFreed(report, permanently: permanently)
             } else {
@@ -246,11 +296,11 @@ final class AppModel: ObservableObject {
         let report = log.restoreLastClean()
         history = log.all()
         if report.failed.isEmpty {
-            show(Toast(symbol: "arrow.uturn.backward.circle.fill", tint: .accentColor,
+            show(Toast(symbol: "arrow.uturn.backward.circle.fill", tint: Theme.accentInk,
                        title: "Put back \(report.restored.count.counted("item"))",
                        detail: "Scan again to see them in the lists."))
         } else {
-            show(Toast(symbol: "exclamationmark.triangle.fill", tint: .orange,
+            show(Toast(symbol: "exclamationmark.triangle.fill", tint: Theme.warning,
                        title: "Put back \(report.restored.count) of \(report.restored.count + report.failed.count)",
                        detail: report.failed.first.map { "\(($0.path as NSString).lastPathComponent): \($0.reason)" }))
         }

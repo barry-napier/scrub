@@ -3,9 +3,9 @@ import SwiftUI
 
 /// One button scans for junk and large files, and shows what can be freed (F1.1).
 ///
-/// Motion: the intro steps aside fast; the total (the lead) rises in first,
-/// then the two cards just behind it, in one short wave under 300 ms. The
-/// numbers roll as scans finish. Scanning again changes nothing but numbers.
+/// Layout follows the reading order: the disk gauge with the one hero
+/// figure (what can be freed), then what Scrub found, ranked. Motion: the
+/// intro steps aside fast; the two panels rise in as one short wave.
 struct SmartScanView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var preferences: Preferences
@@ -23,34 +23,22 @@ struct SmartScanView: View {
                 }
             }
             ScrollView {
-                VStack(spacing: 14) {
-                    if showsResults {
-                        totals
-                            .transition(.rise(10, reduce: reduceMotion))
-                        SummaryCard(
-                            title: "Junk", symbol: "trash",
-                            scanning: model.isScanning(.junk),
-                            found: model.junk?.totalSize,
-                            ticked: model.selectedJunk.totalSize,
-                            note: "Caches, logs, build files and more. Safe kinds are ticked for you.",
-                            open: { model.section = .junk })
-                            .transition(.rise(6, delay: 0.05, reduce: reduceMotion))
-                        SummaryCard(
-                            title: "Large & old files", symbol: "doc.text.magnifyingglass",
-                            scanning: model.isScanning(.largeFiles),
-                            found: largeFiles.totalSize,
-                            ticked: nil,
-                            note: model.isScanning(.largeFiles)
-                                ? "Looked at \(model.largeFilesLooked.counted("file"))…"
-                                : "\(largeFiles.count.counted("file")) of your own. Nothing is ticked: check each one.",
-                            open: { model.section = .largeFiles })
-                            .transition(.rise(6, delay: 0.08, reduce: reduceMotion))
-                    } else {
-                        intro
-                            .transition(.opacity.animation(Motion.exit))
+                if showsResults {
+                    VStack(spacing: 16) {
+                        HStack(alignment: .top, spacing: 16) {
+                            overall
+                                .frame(width: 340)
+                                .transition(.rise(10, reduce: reduceMotion))
+                            found
+                                .transition(.rise(8, delay: 0.06, reduce: reduceMotion))
+                        }
                     }
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 24)
+                } else {
+                    intro
+                        .transition(.opacity.animation(Motion.exit))
                 }
-                .padding(20)
             }
             if model.junk != nil {
                 CleanBar(items: model.selectedJunk, buttonTitle: "Clean Ticked Junk…") {
@@ -65,18 +53,120 @@ struct SmartScanView: View {
         (model.largeFiles ?? []).filter { preferences.largeFileFilter.includes($0) }
     }
 
-    private var foundTotal: Int64 { (model.junk?.totalSize ?? 0) + largeFiles.totalSize }
+    private var freeable: Int64 { (model.junk?.totalSize ?? 0) + largeFiles.totalSize }
+
+    // MARK: Overall
+
+    private var overall: some View {
+        Panel {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Eyebrow("Overall")
+                    Spacer()
+                    if let disk = model.disk, disk.total > 0 {
+                        Pill(text: "Disk \(Int((Double(disk.used) / Double(disk.total) * 100).rounded()))% full")
+                    }
+                }
+                ZStack(alignment: .bottom) {
+                    if let disk = model.disk {
+                        DiskGauge(total: disk.total, used: disk.used, freeable: freeable)
+                    }
+                    VStack(spacing: 2) {
+                        Text(freeable > 0 ? freeable.formattedSize : "—")
+                            .font(.system(size: 40, weight: .bold))
+                            .tracking(-0.8)
+                            .rollingNumbers()
+                            .animation(Motion.easeOut(0.3), value: freeable)
+                        Eyebrow(model.isScanning(.smartScan) ? "Scanning" : "Can be freed")
+                    }
+                    .padding(.bottom, 6)
+                }
+                if let disk = model.disk {
+                    HStack(alignment: .top) {
+                        LegendItem(swatch: .accent, name: "Can be freed", value: freeable.formattedSize)
+                        Spacer(minLength: 8)
+                        LegendItem(swatch: .muted, name: "Other files", value: max(disk.used - freeable, 0).formattedSize)
+                        Spacer(minLength: 8)
+                        LegendItem(swatch: .track, name: "Free", value: disk.available.formattedSize)
+                    }
+                    .padding(.top, 8)
+                }
+            }
+        }
+    }
+
+    // MARK: Found
+
+    private var rows: [MeterRow] {
+        var rows: [MeterRow] = []
+        let junk = model.junk ?? []
+        for kind in ItemKind.allCases {
+            let total = junk.filter { $0.kind == kind }.totalSize
+            if total > 0 {
+                rows.append(MeterRow(id: kind.rawValue, symbol: kind.symbol, name: kind.title, value: total))
+            }
+        }
+        if largeFiles.totalSize > 0 {
+            rows.append(MeterRow(id: "large", symbol: ItemKind.largeFile.symbol, name: "Large & old files", value: largeFiles.totalSize))
+        }
+        return rows
+    }
+
+    private var found: some View {
+        Panel {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Eyebrow("What Scrub found")
+                    Spacer()
+                    if model.isScanning(.largeFiles) {
+                        Text("Looked at \(model.largeFilesLooked.counted("file"))…")
+                            .font(.caption).monospacedDigit()
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                }
+                if rows.isEmpty {
+                    HStack(spacing: 10) {
+                        if model.isScanning(.smartScan) { ProgressView().controlSize(.small) }
+                        Text(model.isScanning(.smartScan) ? "Looking…" : "Nothing to clean. Your Mac is tidy.")
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 160)
+                } else {
+                    MeterList(rows: rows) { row in
+                        if row.id == "large" {
+                            model.section = .largeFiles
+                        } else {
+                            model.junkFilter = ItemKind(rawValue: row.id)
+                            model.section = .junk
+                        }
+                    }
+                    Text("Safe kinds are ticked for you. Large files are your own, so nothing there is ticked.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textTertiary)
+                        .padding(.horizontal, 8)
+                }
+            }
+        }
+    }
+
+    // MARK: Intro
 
     private var intro: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 48))
-                .foregroundStyle(.tint)
-                .accessibilityHidden(true)
-            Text("See what is filling your disk").font(.title2.bold())
+        VStack(spacing: 16) {
+            ZStack {
+                Circle().fill(Theme.pink.opacity(0.25)).frame(width: 150).blur(radius: 50)
+                Image(nsImage: NSImage(named: "AppIcon") ?? NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 112, height: 112)
+                    .shadow(color: .black.opacity(0.35), radius: 20, y: 10)
+            }
+            .accessibilityHidden(true)
+            Text("See what is filling your disk")
+                .font(.system(size: 24, weight: .bold))
+                .tracking(-0.3)
             Text("Scrub looks through caches, logs, downloads and your files. You see every item, with its size and place, before anything goes. Removed items go to the Bin, so you can put them back.")
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: 460)
             Button("Start Smart Scan") { model.smartScan() }
                 .buttonStyle(.pressable)
@@ -84,87 +174,12 @@ struct SmartScanView: View {
                 .keyboardShortcut("r", modifiers: .command)
                 .padding(.top, 8)
         }
-        .padding(.top, 60)
-    }
-
-    private var totals: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(foundTotal > 0 ? foundTotal.formattedSize : "Scanning…")
-                .font(.system(size: 44, weight: .bold, design: .rounded))
-                .tracking(-0.8)
-                .monospacedDigit()
-                .rollingNumbers()
-                .animation(Motion.easeOut(0.3), value: foundTotal)
-            if foundTotal > 0 {
-                Text("found that could be freed").foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 50)
     }
 }
 
-/// A summary of one scan. The whole card opens that section; on hover it
-/// lightens a little (colour only, no movement, as it is seen often).
-struct SummaryCard: View {
-    let title: String
-    let symbol: String
-    let scanning: Bool
-    let found: Int64?
-    let ticked: Int64?
-    let note: String
-    let open: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 16) {
-                Image(systemName: symbol)
-                    .font(.title)
-                    .frame(width: 40)
-                    .foregroundStyle(.tint)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.headline)
-                    Text(note).font(.callout).foregroundStyle(.secondary).monospacedDigit()
-                }
-                Spacer()
-                ZStack(alignment: .trailing) {
-                    if scanning {
-                        ProgressView().controlSize(.small)
-                            .transition(.opacity)
-                    } else {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(found?.formattedSize ?? "—").font(.title3.bold()).monospacedDigit()
-                            if let ticked {
-                                Text("\(ticked.formattedSize) ticked").font(.caption).foregroundStyle(.secondary)
-                                    .monospacedDigit().rollingNumbers()
-                            }
-                        }
-                        .transition(.opacity)
-                    }
-                }
-                .animation(Motion.easeOut(0.2), value: scanning)
-                .animation(Motion.easeOut(0.2), value: ticked)
-                Image(systemName: "chevron.right")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
-            .padding(16)
-            .background(
-                Color.primary.opacity(hovering ? 0.08 : 0.05),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(CardPressStyle())
-        .onHover { hovering = $0 }
-        .animation(Motion.easeOut(0.15), value: hovering)
-        .accessibilityHint("Opens \(title)")
-    }
-}
-
-/// Cards give way a little more gently than buttons: they are bigger.
+/// Cards and chips give way a little more gently than buttons: they are bigger.
 struct CardPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

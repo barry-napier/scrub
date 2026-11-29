@@ -81,17 +81,27 @@ extension View {
 /// the app feels like it is listening.
 struct PressableButtonStyle: ButtonStyle {
     var prominent = true
-    var tint: Color = .accentColor
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.controlSize) private var controlSize
 
     func makeBody(configuration: Configuration) -> some View {
+        let large = controlSize == .large
         configuration.label
-            .font(.body.weight(.semibold))
+            .font(.system(size: large ? 14 : 13, weight: .semibold))
             .lineLimit(1)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 7)
-            .foregroundStyle(prominent ? Color.white : Color.primary)
-            .background(prominent ? tint : Color.primary.opacity(0.08), in: Capsule())
+            .padding(.horizontal, large ? 20 : 15)
+            .padding(.vertical, large ? 9 : 6)
+            .foregroundStyle(prominent ? Theme.onAccent : Theme.text)
+            .background {
+                if prominent {
+                    Capsule().fill(Theme.accent)
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+                        .shadow(color: Theme.pink.opacity(isEnabled ? 0.35 : 0), radius: 12, y: 3)
+                } else {
+                    Capsule().fill(Theme.panelRaised)
+                        .overlay(Capsule().strokeBorder(Theme.edgeStrong))
+                }
+            }
             .contentShape(Capsule())
             .opacity(isEnabled ? 1 : 0.4)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -109,7 +119,6 @@ extension ButtonStyle where Self == PressableButtonStyle {
 /// they let go. VoiceOver users activate it directly.
 struct HoldToConfirmButton: View {
     let title: String
-    var tint: Color = .red
     var duration: Double = 1.2
     let action: () -> Void
 
@@ -126,10 +135,13 @@ struct HoldToConfirmButton: View {
             .foregroundStyle(.white)
             .background {
                 ZStack {
-                    tint.opacity(0.5)
-                    tint.scaleEffect(x: max(progress, 0.0001), y: 1, anchor: .leading)
+                    Color(hex: 0x7F1D1D)
+                    Rectangle().fill(Theme.dangerFill)
+                        .scaleEffect(x: max(progress, 0.0001), y: 1, anchor: .leading)
                 }
                 .clipShape(Capsule())
+                .overlay(Capsule().strokeBorder(Theme.danger.opacity(0.5)))
+                .shadow(color: Theme.danger.opacity(holding ? 0.45 : 0.2), radius: 12, y: 3)
             }
             .contentShape(Capsule())
             .scaleEffect(holding ? 0.97 : 1)
@@ -171,7 +183,7 @@ struct HoldToConfirmButton: View {
 struct Toast: Identifiable, Equatable {
     let id = UUID()
     var symbol = "checkmark.circle.fill"
-    var tint: Color = .green
+    var tint: Color = Theme.success
     let title: String
     var detail: String?
     var actionTitle: String?
@@ -199,7 +211,7 @@ struct ToastView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(toast.title).font(.headline)
                 if let detail = toast.detail {
-                    Text(detail).font(.callout).foregroundStyle(.secondary)
+                    Text(detail).font(.callout).foregroundStyle(Theme.textSecondary)
                 }
             }
             if let actionTitle = toast.actionTitle, let action = toast.action {
@@ -210,7 +222,7 @@ struct ToastView: View {
                 .buttonStyle(.pressableQuiet)
             }
             Button(action: dismiss) {
-                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.textTertiary)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close")
@@ -218,9 +230,9 @@ struct ToastView: View {
         .padding(.leading, 16)
         .padding(.trailing, 12)
         .padding(.vertical, 12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.12)))
-        .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+        .background(Theme.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.edgeStrong))
+        .shadow(color: .black.opacity(0.4), radius: 24, y: 10)
         .onHover { hovering = $0 }
         .task(id: hovering) {
             guard !hovering else { return }

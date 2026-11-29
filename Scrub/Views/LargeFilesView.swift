@@ -35,7 +35,13 @@ struct LargeFilesView: View {
                 }
             }
             filters
-            if model.largeFiles != nil {
+            if let all = model.largeFiles, rows.isEmpty, !model.isScanning(.largeFiles) {
+                EmptyState(
+                    symbol: "checkmark.seal",
+                    text: all.isEmpty
+                        ? "No large files in your home folder."
+                        : "Nothing over \(Int64(preferences.largeFileMinimumMB * 1_000_000).formattedSize) or unopened for that long. \(all.count.counted("file")) over 10 MB are hidden by these settings: try a smaller size.")
+            } else if model.largeFiles != nil {
                 Table(rows, selection: $rowSelection, sortOrder: $sortOrder) {
                     TableColumn("") { item in
                         Toggle(isOn: model.binding(for: item)) { EmptyView() }
@@ -59,7 +65,7 @@ struct LargeFilesView: View {
                     }
                     .width(min: 90, ideal: 110)
                     TableColumn("Folder", value: \.folder) { item in
-                        Text(item.folder.abbreviatingHome).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Text(item.folder.abbreviatingHome).foregroundStyle(Theme.textSecondary).lineLimit(1).truncationMode(.middle)
                     }
                 }
                 .contextMenu(forSelectionType: CleanItem.ID.self) { ids in
@@ -72,6 +78,9 @@ struct LargeFilesView: View {
                     if let id = ids.first { preview = URL(fileURLWithPath: id) }
                 }
                 .quickLookPreview($preview, in: rows.map(\.url))
+                .onGlass()
+                .padding(.horizontal, 24)
+                .padding(.bottom, 4)
                 CleanBar(items: ticked, buttonTitle: "Move to Bin…") {
                     model.requestClean(ticked, title: "Remove files")
                 }
@@ -92,6 +101,28 @@ struct LargeFilesView: View {
     }
 
     private var filters: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(FileType.allCases) { type in
+                        let count = (model.largeFiles ?? [])
+                            .filter { preferences.largeFileFilter.includes($0) && type.matches($0.url) }.count
+                        if type == .all || count > 0 {
+                            Chip(title: type.title, detail: count.formatted(), isOn: fileType == type) {
+                                fileType = type
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            sizeFilters
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 12)
+    }
+
+    private var sizeFilters: some View {
         HStack(spacing: 16) {
             Picker("Bigger than", selection: $preferences.largeFileMinimumMB) {
                 Text("50 MB").tag(50)
@@ -108,15 +139,11 @@ struct LargeFilesView: View {
                 Text("Never mind").tag(365 * 100)
             }
             .fixedSize()
-            Picker("Kind", selection: $fileType) {
-                ForEach(FileType.allCases) { Text($0.title).tag($0) }
-            }
-            .fixedSize()
             Spacer()
-            Text("\(rows.count.counted("file")) · \(rows.totalSize.formattedSize)").foregroundStyle(.secondary).monospacedDigit()
+            Text("\(rows.count.counted("file")) · \(rows.totalSize.formattedSize)")
+                .foregroundStyle(Theme.textSecondary).monospacedDigit()
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 12)
+        .font(.callout)
     }
 }
 

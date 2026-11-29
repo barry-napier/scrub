@@ -30,11 +30,15 @@ struct ScrubApp: App {
             ContentView()
                 .environmentObject(model)
                 .environmentObject(preferences)
-                .frame(minWidth: 820, minHeight: 520)
+                .frame(minWidth: 940, minHeight: 620)
+                .preferredColorScheme(.dark)
+                .onAppear { NSApp.appearance = NSAppearance(named: .darkAqua) }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     model.refreshAccess()
                 }
         }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1120, height: 760)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates(nil) }
@@ -46,6 +50,7 @@ struct ScrubApp: App {
         Settings {
             SettingsView()
                 .environmentObject(preferences)
+                .preferredColorScheme(.dark)
         }
     }
 }

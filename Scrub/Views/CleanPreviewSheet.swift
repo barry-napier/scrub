@@ -22,7 +22,7 @@ struct CleanPreviewSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(request.title).font(.title2.bold())
                 Text("\(request.items.count.counted("item")) · \(request.items.totalSize.formattedSize). Check the list, then confirm.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
             .padding(20)
 
@@ -37,32 +37,34 @@ struct CleanPreviewSheet: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.name).lineLimit(1).truncationMode(.middle)
                         Text(item.url.path.abbreviatingHome)
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Theme.textSecondary)
                             .lineLimit(1).truncationMode(.middle)
                             .textSelection(.enabled)
                     }
                     Spacer()
                     if blockedByRunning.contains(item) {
-                        Text("App is open").font(.caption).foregroundStyle(.orange)
+                        Text("App is open").font(.caption).foregroundStyle(Theme.warning)
                     }
-                    Text(item.size.formattedSize).monospacedDigit().foregroundStyle(.secondary)
+                    Text(item.size.formattedSize).monospacedDigit().foregroundStyle(Theme.textSecondary)
                 }
                 .accessibilityElement(children: .combine)
             }
             .frame(minHeight: 240)
+            .onGlass()
+            .padding(.horizontal, 20)
 
             VStack(alignment: .leading, spacing: 8) {
                 Toggle("Delete permanently instead of moving to the Bin", isOn: $permanently)
                 Group {
                     if permanently {
                         Label("These items cannot be put back. Hold the button to confirm.", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Theme.danger)
                     } else if !binItems.isEmpty {
                         Text("\(binItems.count.counted("item")) already in the Bin \(binItems.count == 1 ? "is" : "are") skipped unless you delete permanently.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                     } else {
                         Text("Everything goes to the Bin. You can put it back afterwards.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                     }
                 }
                 .font(.callout)
@@ -92,7 +94,10 @@ struct CleanPreviewSheet: View {
             }
             .padding([.horizontal, .bottom], 20)
         }
-        .frame(width: 620, height: 560)
+        .frame(width: 640, height: 580)
+        .foregroundStyle(Theme.text)
+        .tint(Theme.pink)
+        .background(ThemeBackground())
         .onAppear { refreshRunning() }
     }
 
@@ -111,7 +116,7 @@ struct RunningAppsNotice: View {
             Label("Some of these files belong to apps that are open", systemImage: "exclamationmark.circle")
                 .font(.headline)
             Text("Scrub never removes files of an open app. Quit them first, or those items are skipped.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(Theme.textSecondary)
             ForEach(apps, id: \.processIdentifier) { app in
                 HStack {
                     if let icon = app.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
@@ -128,7 +133,7 @@ struct RunningAppsNotice: View {
             }
         }
         .padding(12)
-        .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+        .background(Theme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -141,13 +146,13 @@ struct CleanReportSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Freed \(report.freed.formattedSize)", systemImage: report.removed.isEmpty ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
                 .font(.title2.bold())
-                .foregroundStyle(report.removed.isEmpty ? .orange : .green)
+                .foregroundStyle(report.removed.isEmpty ? Theme.warning : Theme.success)
             Text("\(report.removed.count.counted("item")) removed. \(report.skipped.count.counted("item")) skipped:")
             if !report.skipped.isEmpty {
                 List(report.skipped) { skipped in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(skipped.item.url.path.abbreviatingHome).lineLimit(1).truncationMode(.middle)
-                        Text(skipped.reason).font(.caption).foregroundStyle(.secondary)
+                        Text(skipped.reason).font(.caption).foregroundStyle(Theme.textSecondary)
                     }
                 }
                 .frame(minHeight: 160)
@@ -159,7 +164,9 @@ struct CleanReportSheet: View {
                     .buttonStyle(.pressable)
             }
         }
-        .padding(20)
-        .frame(width: 520)
+        .padding(22)
+        .frame(width: 540)
+        .foregroundStyle(Theme.text)
+        .background(ThemeBackground())
     }
 }
