@@ -1,0 +1,146 @@
+import QuickLook
+import ScrubCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Big files, and files not opened for a long time (F3.1, F3.2).
+/// Nothing here is ticked for the person: these are their own files (S4).
+struct LargeFilesView: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var preferences: Preferences
+    @State private var sortOrder = [KeyPathComparator(\CleanItem.size, order: .reverse)]
+    @State private var rowSelection = Set<CleanItem.ID>()
+    @State private var fileType: FileType = .all
+    @State private var preview: URL?
+
+    private var rows: [CleanItem] {
+        (model.largeFiles ?? [])
+            .filter { preferences.largeFileFilter.includes($0) && fileType.matches($0.url) }
+            .sorted(using: sortOrder)
+    }
+
+    private var ticked: [CleanItem] { rows.filter(model.isSelected) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ModuleHeader(title: "Large & Old Files", subtitle: "Your own files that are big, or that you have not opened in a long time.") {
+                ScanButton(section: .largeFiles, hasResults: model.largeFiles != nil) { model.scanLargeFiles() }
+            }
+            filters
+            if model.largeFiles != nil {
+                Table(rows, selection: $rowSelection, sortOrder: $sortOrder) {
+                    TableColumn("") { item in
+                        Toggle(isOn: model.binding(for: item)) { EmptyView() }
+                            .labelsHidden()
+                            .accessibilityLabel(Text("Remove \(item.name)"))
+                    }
+                    .width(24)
+                    TableColumn("Name", value: \.name) { item in
+                        HStack {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
+                                .resizable().frame(width: 16, height: 16).accessibilityHidden(true)
+                            Text(item.name).lineLimit(1).truncationMode(.middle)
+                        }
+                    }
+                    TableColumn("Size", value: \.size) { item in
+                        Text(item.size.formattedSize).monospacedDigit()
+                    }
+                    .width(min: 70, ideal: 80)
+                    TableColumn("Last Opened", value: \.lastOpenedOrNever) { item in
+                        Text(item.lastOpened.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "Unknown")
+                    }
+                    .width(min: 90, ideal: 110)
+                    TableColumn("Folder", value: \.folder) { item in
+                        Text(item.folder.abbreviatingHome).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                .contextMenu(forSelectionType: CleanItem.ID.self) { ids in
+                    if let id = ids.first, let item = rows.first(where: { $0.id == id }) {
+                        Button("Quick Look") { preview = item.url }
+                        Button("Show in Finder") { SystemAccess.reveal(item.url) }
+                        Button("Never Show This") { preferences.ignore(item.url); model.largeFiles?.removeAll { $0.id == id } }
+                    }
+                } primaryAction: { ids in
+                    if let id = ids.first { preview = URL(fileURLWithPath: id) }
+                }
+                .quickLookPreview($preview, in: rows.map(\.url))
+                CleanBar(items: ticked, buttonTitle: "Move to Bin…") {
+                    model.requestClean(ticked, title: "Remove files")
+                }
+            } else if model.isScanning(.largeFiles) {
+                EmptyState(symbol: "magnifyingglass", text: "Looked at \(model.largeFilesLooked.formatted()) files…")
+            } else {
+                EmptyState(symbol: "doc.text.magnifyingglass", text: "Scan to list big and old files in your home folder. Double-click a file to preview it.")
+            }
+        }
+    }
+
+    private var filters: some View {
+        HStack(spacing: 16) {
+            Picker("Bigger than", selection: $preferences.largeFileMinimumMB) {
+                Text("50 MB").tag(50)
+                Text("100 MB").tag(100)
+                Text("500 MB").tag(500)
+                Text("1 GB").tag(1000)
+                Text("5 GB").tag(5000)
+            }
+            .fixedSize()
+            Picker("or not opened for", selection: $preferences.unopenedDays) {
+                Text("6 months").tag(182)
+                Text("1 year").tag(365)
+                Text("2 years").tag(730)
+                Text("Never mind").tag(365 * 100)
+            }
+            .fixedSize()
+            Picker("Kind", selection: $fileType) {
+                ForEach(FileType.allCases) { Text($0.title).tag($0) }
+            }
+            .fixedSize()
+            Spacer()
+            Text("\(rows.count) files · \(rows.totalSize.formattedSize)").foregroundStyle(.secondary).monospacedDigit()
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
+    }
+}
+
+enum FileType: String, CaseIterable, Identifiable {
+    case all, video, images, audio, archives, diskImages, documents, other
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .video: "Video"
+        case .images: "Images"
+        case .audio: "Audio"
+        case .archives: "Archives"
+        case .diskImages: "Disk images"
+        case .documents: "Documents"
+        case .other: "Other"
+        }
+    }
+
+    func matches(_ url: URL) -> Bool {
+        if self == .all { return true }
+        let type = UTType(filenameExtension: url.pathExtension.lowercased())
+        let kind: FileType
+        if let type {
+            if type.conforms(to: .movie) { kind = .video }
+            else if type.conforms(to: .image) { kind = .images }
+            else if type.conforms(to: .audio) { kind = .audio }
+            else if type.conforms(to: .diskImage) || url.pathExtension.lowercased() == "iso" { kind = .diskImages }
+            else if type.conforms(to: .archive) { kind = .archives }
+            else if type.conforms(to: .content) || type.conforms(to: .text) { kind = .documents }
+            else { kind = .other }
+        } else {
+            kind = .other
+        }
+        return kind == self
+    }
+}
+
+extension CleanItem {
+    var lastOpenedOrNever: Date { lastOpened ?? .distantPast }
+    var folder: String { url.deletingLastPathComponent().path }
+}
