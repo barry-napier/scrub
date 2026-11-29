@@ -3,11 +3,13 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationSplitView {
             List(AppModel.Section.allCases, selection: $model.section) { section in
                 Label(section.title, systemImage: section.symbol)
+                    .badge(badge(for: section))
                     .tag(section)
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
@@ -15,6 +17,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 if !model.hasFullDiskAccess {
                     AccessBanner()
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 }
                 switch model.section ?? .smartScan {
                 case .smartScan: SmartScanView()
@@ -22,6 +25,15 @@ struct ContentView: View {
                 case .largeFiles: LargeFilesView()
                 case .uninstaller: UninstallerView()
                 case .history: HistoryView()
+                }
+            }
+            .animation(Motion.spring, value: model.hasFullDiskAccess)
+            .overlay(alignment: .bottom) {
+                if let toast = model.toast {
+                    ToastView(toast: toast) { model.dismissToast(toast) }
+                        .id(toast.id)
+                        .padding(.bottom, 64)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
         }
@@ -32,11 +44,32 @@ struct ContentView: View {
             if let report = model.lastReport { CleanReportSheet(report: report) }
         }
         .overlay {
+            // A clean is a short modal task: dim the window, and the card
+            // arrives as a surface, centred like any modal.
             if model.isCleaning {
-                ProgressView("Cleaning…")
-                    .padding(24)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                ZStack {
+                    Color.black.opacity(0.18)
+                        .transition(.opacity)
+                    VStack(spacing: 12) {
+                        ProgressView().controlSize(.large)
+                        Text("Cleaning…").font(.headline)
+                    }
+                    .padding(.horizontal, 36)
+                    .padding(.vertical, 24)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .shadow(color: .black.opacity(0.2), radius: 24, y: 10)
+                    .transition(.materialize(reduce: reduceMotion))
+                }
+                .ignoresSafeArea()
             }
+        }
+    }
+
+    private func badge(for section: AppModel.Section) -> Text? {
+        switch section {
+        case .junk: model.junk.flatMap { $0.isEmpty ? nil : Text($0.totalSize.formattedSize) }
+        case .largeFiles: model.largeFiles.flatMap { $0.isEmpty ? nil : Text($0.count.formatted()) }
+        default: nil
         }
     }
 }
@@ -60,7 +93,9 @@ struct AccessBanner: View {
             }
             Spacer()
             Button("Open Settings") { SystemAccess.openFullDiskAccessSettings() }
+                .buttonStyle(.pressable)
             Button("Check Again") { model.refreshAccess() }
+                .buttonStyle(.pressableQuiet)
         }
         .padding(12)
         .background(Color.orange.opacity(0.1))
@@ -95,15 +130,17 @@ struct ScanButton: View {
 
     var body: some View {
         if model.isScanning(section) {
-            HStack {
+            HStack(spacing: 10) {
                 ProgressView().controlSize(.small)
                 Button("Stop") { model.stop(section) }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.pressableQuiet)
             }
         } else {
             Button(hasResults ? "Scan Again" : "Scan", action: start)
                 .keyboardShortcut("r", modifiers: .command)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.pressable)
+                .help("Scan (⌘R)")
         }
     }
 }
@@ -151,12 +188,14 @@ struct CleanBar: View {
 
     var body: some View {
         HStack {
-            Text("\(items.count) ticked · \(items.totalSize.formattedSize)")
+            Text("\(items.count.formatted()) ticked · \(items.totalSize.formattedSize)")
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+                .rollingNumbers()
+                .animation(Motion.easeOut(0.2), value: items.totalSize)
             Spacer()
             Button(buttonTitle, action: action)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.pressable)
                 .disabled(items.isEmpty)
         }
         .padding(12)

@@ -24,7 +24,15 @@ struct LargeFilesView: View {
     var body: some View {
         VStack(spacing: 0) {
             ModuleHeader(title: "Large & Old Files", subtitle: "Your own files that are big, or that you have not opened in a long time.") {
-                ScanButton(section: .largeFiles, hasResults: model.largeFiles != nil) { model.scanLargeFiles() }
+                HStack(spacing: 10) {
+                    // Space previews the selected file, as in Finder.
+                    Button("Quick Look") { togglePreview() }
+                        .keyboardShortcut(.space, modifiers: [])
+                        .buttonStyle(.pressableQuiet)
+                        .disabled(rowSelection.isEmpty)
+                        .help("Preview the selected file (Space)")
+                    ScanButton(section: .largeFiles, hasResults: model.largeFiles != nil) { model.scanLargeFiles() }
+                }
             }
             filters
             if model.largeFiles != nil {
@@ -68,10 +76,18 @@ struct LargeFilesView: View {
                     model.requestClean(ticked, title: "Remove files")
                 }
             } else if model.isScanning(.largeFiles) {
-                EmptyState(symbol: "magnifyingglass", text: "Looked at \(model.largeFilesLooked.formatted()) files…")
+                EmptyState(symbol: "magnifyingglass", text: "Looked at \(model.largeFilesLooked.counted("file"))…")
             } else {
-                EmptyState(symbol: "doc.text.magnifyingglass", text: "Scan to list big and old files in your home folder. Double-click a file to preview it.")
+                EmptyState(symbol: "doc.text.magnifyingglass", text: "Scan to list big and old files in your home folder. Select one and press Space to preview it.")
             }
+        }
+    }
+
+    private func togglePreview() {
+        if preview != nil {
+            preview = nil
+        } else if let id = rowSelection.first {
+            preview = URL(fileURLWithPath: id)
         }
     }
 
@@ -97,7 +113,7 @@ struct LargeFilesView: View {
             }
             .fixedSize()
             Spacer()
-            Text("\(rows.count) files · \(rows.totalSize.formattedSize)").foregroundStyle(.secondary).monospacedDigit()
+            Text("\(rows.count.counted("file")) · \(rows.totalSize.formattedSize)").foregroundStyle(.secondary).monospacedDigit()
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 12)

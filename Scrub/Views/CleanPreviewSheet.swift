@@ -21,7 +21,7 @@ struct CleanPreviewSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(request.title).font(.title2.bold())
-                Text("\(request.items.count) items · \(request.items.totalSize.formattedSize). Check the list, then confirm.")
+                Text("\(request.items.count.counted("item")) · \(request.items.totalSize.formattedSize). Check the list, then confirm.")
                     .foregroundStyle(.secondary)
             }
             .padding(20)
@@ -53,16 +53,22 @@ struct CleanPreviewSheet: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Toggle("Delete permanently instead of moving to the Bin", isOn: $permanently)
-                if permanently {
-                    Label("These items cannot be put back.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red).font(.callout)
-                } else if !binItems.isEmpty {
-                    Text("\(binItems.count) items are already in the Bin. They are skipped unless you delete permanently.")
-                        .font(.callout).foregroundStyle(.secondary)
-                } else {
-                    Text("Everything goes to the Bin. You can put it back from History.")
-                        .font(.callout).foregroundStyle(.secondary)
+                Group {
+                    if permanently {
+                        Label("These items cannot be put back. Hold the button to confirm.", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                    } else if !binItems.isEmpty {
+                        Text("\(binItems.count.counted("item")) already in the Bin \(binItems.count == 1 ? "is" : "are") skipped unless you delete permanently.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Everything goes to the Bin. You can put it back afterwards.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .font(.callout)
+                .id(permanently)
+                .transition(.opacity)
+                .animation(Motion.easeOut(0.15), value: permanently)
             }
             .padding(20)
 
@@ -70,11 +76,19 @@ struct CleanPreviewSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(permanently ? "Delete Permanently" : "Move to Bin") {
-                    model.clean(request, permanently: permanently)
+                    .buttonStyle(.pressableQuiet)
+                // Moving to the Bin can be undone, so one click (or Return) is
+                // enough. Deleting for good cannot, so it needs a hold, and
+                // Return does nothing.
+                if permanently {
+                    HoldToConfirmButton(title: "Hold to Delete Permanently") {
+                        model.clean(request, permanently: true)
+                    }
+                } else {
+                    Button("Move to Bin") { model.clean(request, permanently: false) }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.pressable)
                 }
-                .keyboardShortcut(.defaultAction)
-                .tint(permanently ? .red : .accentColor)
             }
             .padding([.horizontal, .bottom], 20)
         }
@@ -125,10 +139,10 @@ struct CleanReportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Freed \(report.freed.formattedSize)", systemImage: "checkmark.circle.fill")
+            Label("Freed \(report.freed.formattedSize)", systemImage: report.removed.isEmpty ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
                 .font(.title2.bold())
-                .foregroundStyle(.green)
-            Text("\(report.removed.count) items removed." + (report.skipped.isEmpty ? "" : " \(report.skipped.count) skipped:"))
+                .foregroundStyle(report.removed.isEmpty ? .orange : .green)
+            Text("\(report.removed.count.counted("item")) removed. \(report.skipped.count.counted("item")) skipped:")
             if !report.skipped.isEmpty {
                 List(report.skipped) { skipped in
                     VStack(alignment: .leading, spacing: 2) {
@@ -140,7 +154,9 @@ struct CleanReportSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.pressable)
             }
         }
         .padding(20)

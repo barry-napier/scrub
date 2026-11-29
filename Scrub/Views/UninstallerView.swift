@@ -90,6 +90,25 @@ struct AppDetail: View {
                     .padding(.horizontal, 16)
                 Spacer()
             } else if let leftovers {
+                listing(leftovers)
+                    .transition(.opacity)
+            } else {
+                ProgressView("Looking for its files…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.easeOut(0.2), value: leftovers == nil)
+        .task {
+            guard !app.isApple else { return }
+            let found = await model.leftovers(for: app)
+            model.setSelected(found.filter { $0.kind.isKnownSafe }, true)
+            leftovers = found
+        }
+    }
+
+    @ViewBuilder
+    private func listing(_ leftovers: [CleanItem]) -> some View {
+        VStack(spacing: 0) {
                 List {
                     Section("The app") {
                         HStack {
@@ -109,15 +128,6 @@ struct AppDetail: View {
                 CleanBar(items: toRemove, buttonTitle: "Uninstall…") {
                     model.requestClean(toRemove, title: "Uninstall \(app.name)")
                 }
-            } else {
-                ProgressView("Looking for its files…").frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .task {
-            guard !app.isApple else { return }
-            let found = await model.leftovers(for: app)
-            model.setSelected(found.filter { $0.kind.isKnownSafe }, true)
-            leftovers = found
         }
     }
 }

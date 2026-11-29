@@ -9,9 +9,15 @@ struct CleanRequest: Identifiable {
     let items: [CleanItem]
 }
 
+/// Runs scanning and cleaning work off the main thread. It stays part of the
+/// task that called it, so stopping that task stops this work too.
+@concurrent
+func background<T: Sendable>(_ work: @Sendable () -> T) async -> T {
+    work()
+}
+
 /// Everything the windows show: scan results, what is ticked, and the
 /// clean in progress. Scans run in the background and can be stopped.
-@MainActor
 final class AppModel: ObservableObject {
     enum Section: String, Hashable, CaseIterable, Identifiable {
         case smartScan, junk, largeFiles, uninstaller, history
@@ -59,6 +65,7 @@ final class AppModel: ObservableObject {
     @Published var isCleaning = false
     @Published var lastReport: CleanReport?
     @Published var history: [RemovalRecord] = []
+    @Published var toast: Toast?
 
     private var tasks: [Section: Task<Void, Never>] = [:]
 
@@ -105,9 +112,8 @@ final class AppModel: ObservableObject {
         guard !isScanning(.junk) else { return }
         scanning.insert(.junk)
         let scanner = JunkScanner(layout: layout)
-        let task = Task.detached { scanner.scan() }
         tasks[.junk] = Task {
-            let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            let result = await background { scanner.scan() }
             let visible = result.items.filter { !preferences.isIgnored($0.url) }
             junk = visible
             // Only known-safe kinds are ticked for the person (S4), and never
@@ -125,11 +131,11 @@ final class AppModel: ObservableObject {
         scanning.insert(.largeFiles)
         largeFilesLooked = 0
         let scanner = LargeFileScanner(layout: layout)
-        let task = Task.detached { [weak self] in
-            scanner.scan { count in Task { @MainActor in self?.largeFilesLooked = count } }
-        }
-        tasks[.largeFiles] = Task {
-            let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        tasks[.largeFiles] = Task { [weak self] in
+            let result = await background {
+                scanner.scan { count in Task { @MainActor in self?.largeFilesLooked = count } }
+            }
+            guard let self else { return }
             largeFiles = result.items.filter { !preferences.isIgnored($0.url) }
             noteUnreadable(result.unreadable)
             scanning.remove(.largeFiles)
@@ -140,18 +146,17 @@ final class AppModel: ObservableObject {
         guard !isScanning(.uninstaller) else { return }
         scanning.insert(.uninstaller)
         let scanner = AppScanner(layout: layout)
-        let task = Task.detached { await scanner.installedApps() }
         tasks[.uninstaller] = Task {
-            apps = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            apps = await scanner.installedApps()
             scanning.remove(.uninstaller)
         }
     }
 
     func leftovers(for app: InstalledApp) async -> [CleanItem] {
         let scanner = AppScanner(layout: layout)
-        let found = await Task.detached {
+        let found = await background {
             scanner.leftovers(bundleID: app.bundleID, appName: app.name)
-        }.value
+        }
         return found.filter { !preferences.isIgnored($0.url) }
     }
 
@@ -190,29 +195,65 @@ final class AppModel: ObservableObject {
 
     func clean(_ request: CleanRequest, permanently: Bool) {
         pendingClean = nil
-        isCleaning = true
+        withAnimation(Motion.enter) { isCleaning = true }
         let cleaner = Cleaner(guardian: guardian, log: log, isRunning: { id in
             // NSRunningApplication is safe to ask from any thread.
             !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty
         })
         let items = request.items
         Task {
-            let report = await Task.detached { cleaner.clean(items, permanently: permanently) }.value
+            let report = await background { cleaner.clean(items, permanently: permanently) }
             let removed = Set(report.removed.map(\.path))
-            junk = junk?.filter { !removed.contains($0.url.path) }
-            largeFiles = largeFiles?.filter { !removed.contains($0.url.path) }
-            apps = apps?.filter { !removed.contains($0.url.path) }
-            selected.subtract(removed)
+            // Removed rows leave, and the rest close the gap, in one motion.
+            withAnimation(Motion.spring) {
+                junk = junk?.filter { !removed.contains($0.url.path) }
+                largeFiles = largeFiles?.filter { !removed.contains($0.url.path) }
+                apps = apps?.filter { !removed.contains($0.url.path) }
+                selected.subtract(removed)
+                isCleaning = false
+            }
             history = log.all()
-            isCleaning = false
-            lastReport = report
+            if report.skipped.isEmpty {
+                showFreed(report, permanently: permanently)
+            } else {
+                lastReport = report
+            }
         }
     }
 
-    func restoreLastClean() -> RestoreReport {
+    /// The quiet success path: a toast, with Put Back when the items went to the Bin.
+    private func showFreed(_ report: CleanReport, permanently: Bool) {
+        show(Toast(
+            title: "Freed \(report.freed.formattedSize)",
+            detail: permanently
+                ? "\(report.removed.count.counted("item")) deleted for good."
+                : "\(report.removed.count.counted("item")) moved to the Bin.",
+            actionTitle: permanently ? nil : "Put Back",
+            action: permanently ? nil : { [weak self] in self?.putBack() }))
+    }
+
+    func show(_ toast: Toast) {
+        withAnimation(Motion.toast) { self.toast = toast }
+    }
+
+    func dismissToast(_ toast: Toast) {
+        guard self.toast == toast else { return }
+        withAnimation(Motion.toast) { self.toast = nil }
+    }
+
+    /// Puts the last clean back, and says how it went.
+    func putBack() {
         let report = log.restoreLastClean()
         history = log.all()
-        return report
+        if report.failed.isEmpty {
+            show(Toast(symbol: "arrow.uturn.backward.circle.fill", tint: .accentColor,
+                       title: "Put back \(report.restored.count.counted("item"))",
+                       detail: "Scan again to see them in the lists."))
+        } else {
+            show(Toast(symbol: "exclamationmark.triangle.fill", tint: .orange,
+                       title: "Put back \(report.restored.count) of \(report.restored.count + report.failed.count)",
+                       detail: report.failed.first.map { "\(($0.path as NSString).lastPathComponent): \($0.reason)" }))
+        }
     }
 
     var canRestore: Bool { !log.lastRestorableBatch().isEmpty }

@@ -4,19 +4,13 @@ import SwiftUI
 /// Every removal Scrub made, and putting the last clean back (S8).
 struct HistoryView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var restoreMessage: String?
 
     var body: some View {
         VStack(spacing: 0) {
             ModuleHeader(title: "History", subtitle: "Everything Scrub removed. The list stays on this Mac.") {
-                Button("Put Back Last Clean") {
-                    let report = model.restoreLastClean()
-                    restoreMessage = report.failed.isEmpty
-                        ? "Put back \(report.restored.count) items."
-                        : "Put back \(report.restored.count) items. \(report.failed.count) could not be put back: "
-                            + report.failed.map { "\($0.path.abbreviatingHome) (\($0.reason))" }.joined(separator: "; ")
-                }
-                .disabled(!model.canRestore)
+                Button("Put Back Last Clean") { model.putBack() }
+                    .buttonStyle(.pressable)
+                    .disabled(!model.canRestore)
             }
             if model.history.isEmpty {
                 EmptyState(symbol: "clock.arrow.circlepath", text: "Nothing removed yet.")
@@ -36,11 +30,6 @@ struct HistoryView: View {
                     .width(min: 60, ideal: 70)
                 }
             }
-        }
-        .alert("Put back", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(restoreMessage ?? "")
         }
     }
 }

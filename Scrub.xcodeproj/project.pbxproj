@@ -15,6 +15,7 @@
 		799F8EE774F3A07E36C5BE51 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B004807895A7000A2C022CE2 /* ContentView.swift */; };
 		856B2A4418B217F415FC8F9C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE5C396EAA5AB0B39A5FBE63 /* SettingsView.swift */; };
 		9499FFA80089336B3A0AAD78 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 37B60C3B3C911DD2D454DF8D /* Assets.xcassets */; };
+		A11AE6083A1BE73C4354B018 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249C59EFE1E8FE7F147D6C27 /* Motion.swift */; };
 		A3715511B7F92305CB517823 /* LargeFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6369083FA461AACF55026AF8 /* LargeFilesView.swift */; };
 		AA341A91FDC01C69BBCE1971 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 723A05BB5342E601942DE3C6 /* Preferences.swift */; };
 		B52A16AE7951808355AB7AED /* CleanPreviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53FD8EAE2C11C13810CF26B0 /* CleanPreviewSheet.swift */; };
@@ -28,6 +29,7 @@
 		07E86068E9045A772D2B6395 /* UninstallerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UninstallerView.swift; sourceTree = "<group>"; };
 		0D8E73A6FBC0AC98DD97224A /* Scrub.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Scrub.xcconfig; sourceTree = "<group>"; };
 		15A3C083F046B720B8782EF3 /* ScrubApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrubApp.swift; sourceTree = "<group>"; };
+		249C59EFE1E8FE7F147D6C27 /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		37B60C3B3C911DD2D454DF8D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		53FD8EAE2C11C13810CF26B0 /* CleanPreviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanPreviewSheet.swift; sourceTree = "<group>"; };
 		5D57BD6526D6629EC72E122F /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
@@ -98,6 +100,7 @@
 		84529C57DF6490C8678CAC8E /* Support */ = {
 			isa = PBXGroup;
 			children = (
+				249C59EFE1E8FE7F147D6C27 /* Motion.swift */,
 				B20527F0DD21562EAB4A96F5 /* SystemAccess.swift */,
 			);
 			path = Support;
@@ -217,6 +220,7 @@
 				23CB156E8142E33544BEEF4E /* HistoryView.swift in Sources */,
 				1A9059B3A481AE5BC34F2E2E /* JunkView.swift in Sources */,
 				A3715511B7F92305CB517823 /* LargeFilesView.swift in Sources */,
+				A11AE6083A1BE73C4354B018 /* Motion.swift in Sources */,
 				AA341A91FDC01C69BBCE1971 /* Preferences.swift in Sources */,
 				F6977A897D85F1514449E7DA /* ScrubApp.swift in Sources */,
 				856B2A4418B217F415FC8F9C /* SettingsView.swift in Sources */,
@@ -376,6 +380,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.barrynapier.scrub;
 				PRODUCT_NAME = Scrub;
 				SDKROOT = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Release;
@@ -403,6 +409,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.barrynapier.scrub;
 				PRODUCT_NAME = Scrub;
 				SDKROOT = macosx;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Debug;
