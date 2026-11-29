@@ -51,7 +51,7 @@ struct LargeFilesView: View {
                     .width(24)
                     TableColumn("Name", value: \.name) { item in
                         HStack {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
+                            Image(nsImage: item.icon)
                                 .resizable().frame(width: 16, height: 16).accessibilityHidden(true)
                             Text(item.name).lineLimit(1).truncationMode(.middle)
                         }
@@ -102,6 +102,7 @@ struct LargeFilesView: View {
 
     private var filters: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if !rows.isEmpty || fileType != .all {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(FileType.allCases) { type in
@@ -115,6 +116,7 @@ struct LargeFilesView: View {
                     }
                 }
                 .padding(.vertical, 4)
+            }
             }
             sizeFilters
         }

@@ -86,12 +86,42 @@ final class AppModel: ObservableObject {
             let sizes: [Int64] = [0, 1_200_000_000, 450_000_000, 0, 2_800_000_000, 900_000_000, 300_000_000, 3_600_000_000]
             history = sizes.enumerated().flatMap { week, size -> [RemovalRecord] in
                 guard size > 0, let date = Calendar.current.date(byAdding: .day, value: -7 * (7 - week), to: Date()) else { return [] }
-                return [RemovalRecord(batch: UUID(), date: date, path: "~/Library/Caches/demo-\(week)", size: size,
+                return [RemovalRecord(batch: UUID(), date: date, path: FileManager.default.homeDirectoryForCurrentUser.appending(path: ["Library/Caches/com.orbitapp.browser", "Library/Developer/Xcode/DerivedData/Lumen-gxqakdfmrz", "Library/Caches/Tempo", "Downloads/sample-dataset.zip", "Library/Logs/DiagnosticReports", "Library/Caches/Homebrew", "Movies/Screen Recording 2025-01-09.mov", ".Trash/Old Project Copy"][week]).path, size: size,
                                       mode: week % 3 == 0 ? .permanent : .bin, binPath: nil)]
             }.reversed()
         }
+        let args = UserDefaults.standard
+        junkFilter = args.string(forKey: "ScrubJunkFilter").flatMap(ItemKind.init(rawValue:))
+        debugPickApp = args.string(forKey: "ScrubPickApp")
+        if args.bool(forKey: "ScrubShowToast") {
+            Task { show(Toast(title: "Freed 3.64 GB", detail: "120 items moved to the Bin.", actionTitle: "Put Back", action: {})) }
+        }
+        if args.bool(forKey: "ScrubShowReport") {
+            let item = { (name: String, size: Int64) in
+                CleanItem(url: URL(fileURLWithPath: "/Users/demo/Library/Caches/\(name)"), size: size, kind: .caches)
+            }
+            var report = CleanReport()
+            report.removed = [RemovalRecord(batch: UUID(), path: "/demo/a", size: 2_400_000_000, mode: .bin, binPath: nil)]
+            report.skipped = [
+                SkippedItem(item: item("com.tinyspeck.slackmacgap", 412_000_000), reason: "Its app is open. Quit the app first."),
+                SkippedItem(item: item("Q3 Board Deck — FINAL (revised) v12 [approved by legal] with a very long name.pdf", 88_000_000),
+                            reason: "macOS did not allow it. It may need Full Disk Access, or an admin password in Finder."),
+            ]
+            Task { lastReport = report }
+        }
+        if args.bool(forKey: "ScrubShowSettings") {
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            }
+        }
         #endif
     }
+
+    #if DEBUG
+    /// Screenshot aid: the app the Uninstaller picks once apps are listed.
+    var debugPickApp: String?
+    #endif
 
     struct DiskUsage: Equatable {
         let total: Int64
@@ -101,6 +131,9 @@ final class AppModel: ObservableObject {
 
     /// Size and free space of the disk that holds the home folder.
     func refreshDisk() {
+        #if DEBUG
+        if SampleData.isOn { disk = SampleData.disk; return }
+        #endif
         let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
         guard let values = try? layout.home.resourceValues(forKeys: keys),
               let total = values.volumeTotalCapacity,
@@ -159,6 +192,14 @@ final class AppModel: ObservableObject {
 
     func scanJunk() {
         guard !isScanning(.junk) else { return }
+        #if DEBUG
+        if SampleData.isOn {
+            junk = SampleData.junk
+            for item in SampleData.junk where item.kind.isKnownSafe { selected.insert(item.id) }
+            if UserDefaults.standard.bool(forKey: "ScrubShowPreview") { requestClean(selectedJunk, title: "Clean junk") }
+            return
+        }
+        #endif
         scanning.insert(.junk)
         let scanner = JunkScanner(layout: layout)
         tasks[.junk] = Task {
@@ -172,11 +213,19 @@ final class AppModel: ObservableObject {
             }
             noteUnreadable(result.unreadable)
             scanning.remove(.junk)
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "ScrubShowPreview") {
+                requestClean(Array(selectedJunk.prefix(40)), title: "Clean junk")
+            }
+            #endif
         }
     }
 
     func scanLargeFiles() {
         guard !isScanning(.largeFiles) else { return }
+        #if DEBUG
+        if SampleData.isOn { largeFiles = SampleData.largeFiles; return }
+        #endif
         scanning.insert(.largeFiles)
         largeFilesLooked = 0
         let scanner = LargeFileScanner(layout: layout)
@@ -193,6 +242,9 @@ final class AppModel: ObservableObject {
 
     func scanApps() {
         guard !isScanning(.uninstaller) else { return }
+        #if DEBUG
+        if SampleData.isOn { apps = SampleData.apps; return }
+        #endif
         scanning.insert(.uninstaller)
         let scanner = AppScanner(layout: layout)
         tasks[.uninstaller] = Task {
@@ -202,6 +254,9 @@ final class AppModel: ObservableObject {
     }
 
     func leftovers(for app: InstalledApp) async -> [CleanItem] {
+        #if DEBUG
+        if SampleData.isOn { return SampleData.leftovers(for: app) }
+        #endif
         let scanner = AppScanner(layout: layout)
         let found = await background {
             scanner.leftovers(bundleID: app.bundleID, appName: app.name)

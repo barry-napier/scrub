@@ -1,5 +1,6 @@
 import ScrubCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
@@ -39,6 +40,23 @@ struct ContentView: View {
         .foregroundStyle(Theme.text)
         .tint(Theme.pink)
         .background(ThemeBackground())
+        #if DEBUG
+        .onAppear {
+            // Screenshot aid: `-ScrubWindow 940x620`.
+            if let size = UserDefaults.standard.string(forKey: "ScrubWindow")?.split(separator: "x").compactMap({ Double($0) }),
+               size.count == 2 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    // Placed on the main screen, so screenshots work whichever screen it opened on.
+                    if let window = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }),
+                       let screen = NSScreen.screens.first {
+                        let frame = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: size[0], height: size[1]))
+                        window.setFrame(NSRect(x: screen.visibleFrame.minX + 60, y: screen.visibleFrame.maxY - frame.height - 60,
+                                               width: frame.width, height: frame.height), display: true)
+                    }
+                }
+            }
+        }
+        #endif
         .sheet(item: $model.pendingClean) { request in
             CleanPreviewSheet(request: request)
         }
@@ -288,7 +306,7 @@ struct ItemRow: View {
             Toggle(isOn: model.binding(for: item)) { EmptyView() }
                 .labelsHidden()
                 .accessibilityLabel(Text("Remove \(item.name)"))
-            Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
+            Image(nsImage: item.icon)
                 .resizable()
                 .frame(width: 26, height: 26)
                 .accessibilityHidden(true)
@@ -301,6 +319,10 @@ struct ItemRow: View {
                     .truncationMode(.middle)
             }
             Spacer(minLength: 12)
+            if !ticked, let owner = item.ownerBundleID, SystemAccess.isRunning(owner) {
+                Pill(text: "App is open", symbol: "app.badge", color: Theme.warning)
+                    .help("Scrub never removes the files of an open app. Quit it to clean these.")
+            }
             Text(item.size.formattedSize)
                 .monospacedDigit()
                 .foregroundStyle(ticked ? Theme.text : Theme.textSecondary)
@@ -346,13 +368,16 @@ struct CleanBar: View {
                 Text("\(items.count.counted("item")) · \(items.totalSize.formattedSize)")
                     .font(.headline)
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .rollingNumbers()
                     .animation(Motion.easeOut(0.2), value: items.totalSize)
             }
-            Spacer()
+            Spacer(minLength: 8)
             Button(buttonTitle, action: action)
                 .buttonStyle(.pressable)
                 .controlSize(.large)
+                .fixedSize()
                 .disabled(items.isEmpty)
         }
         .padding(.horizontal, 18)
@@ -367,4 +392,25 @@ struct CleanBar: View {
 extension String {
     /// "/Users/sam/Downloads" becomes "~/Downloads".
     var abbreviatingHome: String { (self as NSString).abbreviatingWithTildeInPath }
+}
+
+extension CleanItem {
+    /// The Finder icon, or for an item that is not on disk, a folder or a
+    /// document icon by its name.
+    var icon: NSImage {
+        if FileManager.default.fileExists(atPath: url.path) { return NSWorkspace.shared.icon(forFile: url.path) }
+        // A name like "com.example.app" is a folder, not a ".app" file.
+        guard let type = UTType(filenameExtension: url.pathExtension), !type.isDynamic,
+              url.pathExtension != "savedState" else { return NSWorkspace.shared.icon(for: .folder) }
+        return NSWorkspace.shared.icon(for: type)
+    }
+}
+
+extension InstalledApp {
+    /// The app's own icon, or the generic app icon when it is not on disk.
+    var icon: NSImage {
+        FileManager.default.fileExists(atPath: url.path)
+            ? NSWorkspace.shared.icon(forFile: url.path)
+            : NSWorkspace.shared.icon(for: .applicationBundle)
+    }
 }

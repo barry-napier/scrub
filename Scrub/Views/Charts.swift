@@ -156,8 +156,8 @@ struct MeterList: View {
                             .accessibilityHidden(true)
                         Text(row.name)
                             .foregroundStyle(Theme.text)
-                            .frame(width: 150, alignment: .leading)
                             .lineLimit(1)
+                            .frame(minWidth: 90, idealWidth: 190, maxWidth: 190, alignment: .leading)
                         GeometryReader { proxy in
                             let fraction = CGFloat(Double(row.value) / Double(largest))
                             ZStack(alignment: .leading) {
@@ -166,7 +166,9 @@ struct MeterList: View {
                                     .frame(width: max(proxy.size.width * fraction * (shown ? 1 : 0), 6))
                             }
                         }
+                        .frame(minWidth: 70)
                         .frame(height: 8)
+                        .layoutPriority(1)
                         Text(row.value.formattedSize)
                             .monospacedDigit()
                             .foregroundStyle(lead ? Theme.text : Theme.textSecondary)

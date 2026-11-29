@@ -16,6 +16,12 @@ struct UninstallerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            #if DEBUG
+            Color.clear.frame(height: 0)
+                .onChange(of: model.apps?.count) { _ in
+                    if let name = model.debugPickApp { chosen = model.apps?.first { $0.name == name }?.id }
+                }
+            #endif
             ModuleHeader(title: "Uninstaller", subtitle: "Removes an app together with its settings, caches and support files.") {
                 ScanButton(section: .uninstaller, hasResults: model.apps != nil) { model.scanApps() }
             }
@@ -34,7 +40,7 @@ struct UninstallerView: View {
                         Table(rows, selection: $chosen, sortOrder: $sortOrder) {
                             TableColumn("App", value: \.name) { app in
                                 HStack {
-                                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
+                                    Image(nsImage: app.icon)
                                         .resizable().frame(width: 18, height: 18).accessibilityHidden(true)
                                     Text(app.name).foregroundStyle(app.isApple ? Theme.textTertiary : Theme.text)
                                 }
@@ -50,7 +56,7 @@ struct UninstallerView: View {
                         }
                         .onGlass()
                     }
-                    .frame(minWidth: 380)
+                    .frame(minWidth: 260)
                     Group {
                         if let app = rows.first(where: { $0.id == chosen }) {
                             AppDetail(app: app).id(app.id)
@@ -58,7 +64,8 @@ struct UninstallerView: View {
                             EmptyState(symbol: "app.dashed", text: "Pick an app to see what removing it would free.")
                         }
                     }
-                    .frame(width: 340)
+                    .frame(minWidth: 320, idealWidth: 360, maxWidth: 380)
+                    .layoutPriority(1)
                     .frame(maxHeight: .infinity)
                     .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.edge))
@@ -86,7 +93,7 @@ struct AppDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 14) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
+                Image(nsImage: app.icon)
                     .resizable().frame(width: 56, height: 56)
                     .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
                     .accessibilityHidden(true)

@@ -34,5 +34,7 @@ public enum DiskSize {
 
 public extension Int64 {
     /// "1.2 GB", the way Finder writes sizes.
-    var formattedSize: String { ByteCountFormatter.string(fromByteCount: self, countStyle: .file) }
+    var formattedSize: String {
+        self == 0 ? "0 KB" : ByteCountFormatter.string(fromByteCount: self, countStyle: .file)
+    }
 }

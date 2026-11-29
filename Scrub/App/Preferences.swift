@@ -22,8 +22,8 @@ final class Preferences: ObservableObject {
 
     init() {
         ignoredPaths = defaults.stringArray(forKey: Self.ignoredKey) ?? []
-        largeFileMinimumMB = defaults.object(forKey: Self.minimumSizeKey) as? Int ?? 100
-        unopenedDays = defaults.object(forKey: Self.unopenedDaysKey) as? Int ?? 365
+        largeFileMinimumMB = defaults.object(forKey: Self.minimumSizeKey) == nil ? 100 : defaults.integer(forKey: Self.minimumSizeKey)
+        unopenedDays = defaults.object(forKey: Self.unopenedDaysKey) == nil ? 365 : defaults.integer(forKey: Self.unopenedDaysKey)
     }
 
     var ignoredURLs: [URL] { ignoredPaths.map { URL(fileURLWithPath: $0) } }

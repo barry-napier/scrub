@@ -156,6 +156,7 @@ struct CleanReportSheet: View {
                     }
                 }
                 .frame(minHeight: 160)
+                .onGlass()
             }
             HStack {
                 Spacer()

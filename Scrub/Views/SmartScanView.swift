@@ -27,7 +27,7 @@ struct SmartScanView: View {
                     VStack(spacing: 16) {
                         HStack(alignment: .top, spacing: 16) {
                             overall
-                                .frame(width: 340)
+                                .frame(minWidth: 280, idealWidth: 340, maxWidth: 340)
                                 .transition(.rise(10, reduce: reduceMotion))
                             found
                                 .transition(.rise(8, delay: 0.06, reduce: reduceMotion))

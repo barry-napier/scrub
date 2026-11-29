@@ -4,12 +4,19 @@ public struct SkippedItem: Identifiable, Sendable {
     public var id: String { item.id }
     public let item: CleanItem
     public let reason: String
+
+    public init(item: CleanItem, reason: String) {
+        self.item = item
+        self.reason = reason
+    }
 }
 
 public struct CleanReport: Sendable {
     public var removed: [RemovalRecord] = []
     public var skipped: [SkippedItem] = []
     public var freed: Int64 { removed.reduce(0) { $0 + $1.size } }
+
+    public init() {}
 }
 
 /// Removes items, one at a time. Each removal is a single move or delete of

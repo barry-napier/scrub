@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scrub · Make room. Lose nothing.</title>
+<meta name="description" content="A free, open-source Mac cleaner that shows you every file before anything goes. Junk, large old files and leftover app files, with a safety net on every clean.">
+<link rel="canonical" href="https://scrub.bnapier.dev/">
+<meta property="og:title" content="Scrub">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://scrub.bnapier.dev/">
+<meta property="og:image" content="https://scrub.bnapier.dev/assets/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:description" content="Make room. Lose nothing. A free Mac cleaner that shows you every file first, and can put it all back.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1c1233">
+<link rel="icon" href="assets/favicon.png">
+<link rel="stylesheet" href="styles.css">
+<script src="main.js" defer></script>
+</head>
+<body>
+
+<div class="glow" aria-hidden="true"></div>
+
+<nav class="nav" aria-label="Main">
+  <a class="home" href="#top"><img src="assets/icon.png" width="28" height="28" alt=""><span>Scrub</span></a>
+  <div class="links">
+    <a href="#screens">Screens</a>
+    <a href="#safety">Safety</a>
+    <a href="#privacy">Privacy</a>
+  </div>
+  <a class="button small" href="#install">Install</a>
+</nav>
+
+<main id="top">
+  <header class="hero">
+    <p class="eyebrow">Free · Open source · For Mac</p>
+    <h1>Make room.<br><span class="accent">Lose nothing.</span></h1>
+    <p class="lede">Scrub finds the junk, the forgotten giants and the files apps leave behind. You see every item, with its size and place, before anything goes. And one click puts it all back.</p>
+    <div class="actions">
+      <a class="button" data-download href="https://github.com/barry-napier/scrub/releases/latest/download/Scrub.dmg">Download for Mac</a>
+      <a class="button quiet" data-source href="https://github.com/barry-napier/scrub">Read the code</a>
+    </div>
+    <p class="needs">No account. Nothing leaves your Mac. macOS 13 or later, Apple silicon and Intel.</p>
+  </header>
+
+  <!-- A working miniature of Smart Scan. Every number is made up. -->
+  <section class="demo panel" id="demo" data-state="idle" aria-label="Try a Smart Scan">
+    <div class="demo-gauge">
+      <p class="label">Overall</p>
+      <svg viewBox="0 0 220 120" role="img" aria-labelledby="gauge-title">
+        <title id="gauge-title">Disk gauge</title>
+        <defs>
+          <linearGradient id="g-accent" x1="0" x2="1">
+            <stop offset="0" stop-color="#ff5c8a"/><stop offset="1" stop-color="#ffa65c"/>
+          </linearGradient>
+        </defs>
+        <path class="track" d="M20 110 A90 90 0 0 1 200 110" pathLength="100"/>
+        <path class="used" d="M20 110 A90 90 0 0 1 200 110" pathLength="100"/>
+        <path class="free-able" d="M20 110 A90 90 0 0 1 200 110" pathLength="100"/>
+      </svg>
+      <div class="hero-number">
+        <strong id="freeable" aria-live="polite">—</strong>
+        <span class="label" id="freeable-label">Press scan</span>
+      </div>
+    </div>
+    <div class="demo-found">
+      <div class="demo-head">
+        <p class="label">What Scrub found</p>
+        <button class="button small" id="scan" type="button">Scan</button>
+      </div>
+      <ul class="bars" id="bars" aria-label="What Scrub found">
+        <li data-v="8.64"><span>iPhone and iPad backups</span><i></i><b>8.64 GB</b></li>
+        <li data-v="3.54"><span>Xcode build files</span><i></i><b>3.54 GB</b></li>
+        <li data-v="2.83"><span>App caches</span><i></i><b>2.83 GB</b></li>
+        <li data-v="1.24"><span>Bin</span><i></i><b>1.24 GB</b></li>
+        <li data-v="0.84"><span>Unfinished downloads</span><i></i><b>840 MB</b></li>
+        <li data-v="0.02"><span>Logs</span><i></i><b>19.8 MB</b></li>
+      </ul>
+      <div class="demo-foot">
+        <p><span class="label">Ticked</span><br><strong id="ticked">Nothing yet</strong></p>
+        <button class="button" id="clean" type="button" disabled>Clean…</button>
+      </div>
+    </div>
+    <div class="toast" id="toast" role="status" hidden>
+      <span class="check" aria-hidden="true">✓</span>
+      <p><strong>Freed 7.23 GB</strong><br><span>13 items moved to the Bin.</span></p>
+      <button class="button small quiet" id="putback" type="button">Put Back</button>
+    </div>
+  </section>
+  <p class="demo-note">A working miniature of Smart Scan, with made-up numbers. Try it.</p>
+
+  <section class="section" id="screens">
+    <div class="section-head">
+      <p class="eyebrow">Screens</p>
+      <h2>Everything in view, nothing hidden</h2>
+      <p>These are Scrub’s real screens, filled with sample data. Click one to make it bigger.</p>
+    </div>
+    <div class="gallery">
+      <figure class="wide">
+        <button type="button" data-zoom><img src="assets/shots/smart.webp" width="1600" height="1007" loading="lazy" alt="Smart Scan: a gauge of the disk with 36 GB that can be freed, and ranked bars of what Scrub found"></button>
+        <figcaption><strong>Smart Scan.</strong> One button. A gauge of your disk, and what Scrub found, biggest first.</figcaption>
+      </figure>
+      <figure>
+        <button type="button" data-zoom><img src="assets/shots/junk.webp" width="1600" height="1007" loading="lazy" alt="Junk: app caches listed one per row, each with its size and folder, ticked"></button>
+        <figcaption><strong>Junk.</strong> Caches, logs, Xcode build files, old backups. Only the safe kinds are ticked for you.</figcaption>
+      </figure>
+      <figure>
+        <button type="button" data-zoom><img src="assets/shots/large.webp" width="1600" height="1007" loading="lazy" alt="Large and old files: a table of big files with size, last opened date and folder"></button>
+        <figcaption><strong>Large & old files.</strong> Your own files, so nothing is ticked. Press Space to preview, as in Finder.</figcaption>
+      </figure>
+      <figure>
+        <button type="button" data-zoom><img src="assets/shots/apps.webp" width="1600" height="1007" loading="lazy" alt="Uninstaller: an app selected, with the files it left in the Library listed beside it"></button>
+        <figcaption><strong>Uninstaller.</strong> The app and the settings, caches and support files it leaves behind.</figcaption>
+      </figure>
+      <figure>
+        <button type="button" data-zoom><img src="assets/shots/preview.webp" width="1600" height="1007" loading="lazy" alt="The confirm sheet: every item with its size and path, and a Move to Bin button"></button>
+        <figcaption><strong>Check, then clean.</strong> Every clean stops here first. Deleting for good needs a press-and-hold.</figcaption>
+      </figure>
+      <figure class="wide">
+        <button type="button" data-zoom><img src="assets/shots/history.webp" width="1600" height="1007" loading="lazy" alt="History: space freed per week as columns, and a list of everything removed"></button>
+        <figcaption><strong>History.</strong> Everything Scrub removed, and Put Back for the last clean.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="safety">
+    <div class="section-head">
+      <p class="eyebrow">Safety</p>
+      <h2>A cleaner that deletes the wrong file is worse than none</h2>
+      <p>So these rules come before every feature. Each one is checked by tests that run on every build.</p>
+    </div>
+    <ol class="rules">
+      <li><strong>The Bin first.</strong> Everything goes to the Bin. Deleting for good is a choice you make each time.</li>
+      <li><strong>You see it all.</strong> Every item, its size and its place, before anything is removed.</li>
+      <li><strong>macOS is off limits.</strong> Nothing in the system folders, or anything macOS protects.</li>
+      <li><strong>Your things stay yours.</strong> Documents, photos, mail, keychains and password data are never ticked for you.</li>
+      <li><strong>Open apps are left alone.</strong> Scrub never removes the files of an app that is open.</li>
+      <li><strong>Apple apps stay.</strong> They are part of macOS, so Scrub never removes them.</li>
+      <li><strong>Checked twice.</strong> The rules, and your own ignore list, are checked again just before each item goes.</li>
+      <li><strong>A record of everything.</strong> A list of every removal stays on your Mac, with Put Back.</li>
+      <li><strong>Links stay links.</strong> Scrub removes a shortcut, never what it points to.</li>
+    </ol>
+  </section>
+
+  <section class="section split" id="privacy">
+    <div class="section-head">
+      <p class="eyebrow">Privacy</p>
+      <h2>Your files never leave your Mac</h2>
+    </div>
+    <ul class="facts">
+      <li><strong>No account.</strong> Open it and use it.</li>
+      <li><strong>No tracking.</strong> No analytics, no crash reports, no file names sent anywhere.</li>
+      <li><strong>No server.</strong> The only thing Scrub asks the internet is whether there is a newer version.</li>
+      <li><strong>Open source.</strong> Every line is public, so you can check all of this.</li>
+    </ul>
+  </section>
+
+  <section class="section" id="install">
+    <div class="section-head">
+      <p class="eyebrow">Install</p>
+      <h2>Ready in a minute</h2>
+    </div>
+    <div class="install">
+      <ol class="steps">
+        <li><a data-download href="https://github.com/barry-napier/scrub/releases/latest/download/Scrub.dmg">Download Scrub</a>, open it, and drag Scrub to Applications.</li>
+        <li>Open Scrub and press <strong>Start Smart Scan</strong>.</li>
+        <li>To let Scrub see the Bin and every app folder, turn it on in System Settings › Privacy & Security › Full Disk Access. Scrub works without it, and shows you what that unlocks.</li>
+      </ol>
+      <div class="panel brew">
+        <p class="label">Updates</p>
+        <p class="updates">Scrub checks for new versions by itself and asks before it installs one. Nothing else is sent.</p>
+        <p class="needs">macOS 13 or later · Apple silicon and Intel · Signed and notarised by Apple</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="section-head">
+      <p class="eyebrow">Questions</p>
+      <h2>Good to know</h2>
+    </div>
+    <div class="faq">
+      <details><summary>Can Scrub delete my documents?</summary><p>Only if you tick them yourself. Your own files are never ticked for you, and keychains, mail, messages, photo libraries and password data are never removed at all.</p></details>
+      <details><summary>What if I change my mind?</summary><p>Everything goes to the Bin first. After a clean, press Put Back, or use History, and it all goes back where it was.</p></details>
+      <details><summary>Why does it ask for Full Disk Access?</summary><p>macOS hides some folders, like the Bin, unless you allow it. Scrub works without it and tells you what it cannot see.</p></details>
+      <details><summary>Does it remove viruses?</summary><p>No. Scrub frees space and removes apps cleanly. It does not scan for malware.</p></details>
+      <details><summary>Is it really free?</summary><p>Yes. No account, no subscription, no upsell. The code is under the MIT License.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <img src="assets/icon.png" width="24" height="24" alt="">
+  <span>Scrub · MIT License</span>
+  <a data-source href="https://github.com/barry-napier/scrub">Source</a>
+  <a href="https://github.com/barry-napier/scrub/releases">Releases</a>
+</footer>
+
+<dialog id="zoom" aria-label="Screenshot">
+  <form method="dialog"><button aria-label="Close">✕</button></form>
+  <img alt="">
+</dialog>
+
+</body>
+</html>

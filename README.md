@@ -2,7 +2,9 @@
 
 # Scrub
 
-Frees disk space on your Mac, safely. Scrub finds junk, big old files and
+Frees disk space on your Mac, safely.
+
+**[scrub.bnapier.dev](https://scrub.bnapier.dev)** Scrub finds junk, big old files and
 apps you no longer use, and shows you every item before anything goes.
 
 - **Smart Scan.** One button finds junk and large files, and adds up what you could free.
